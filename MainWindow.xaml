@@ -609,6 +609,7 @@
                         <ComboBoxItem Content="Created"/>
                         <ComboBoxItem Content="Deleted"/>
                         <ComboBoxItem Content="Renamed"/>
+						<ComboBoxItem Content="Defender"/>
                     </ComboBox>
 
                     <Button Grid.Column="2"

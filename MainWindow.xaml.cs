@@ -11,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using System.Text.Json;
 
 namespace CanaryDetection;
 
@@ -18,6 +19,14 @@ public partial class MainWindow : Window
 {
     private readonly FileMonitorService _monitor = new();
     private readonly List<DetectionRecord> _history = new();
+
+    private static readonly string HistoryFile = Path.Combine(
+    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+    "CanaryDetection",
+    "detection-history.json");
+
+    private readonly DefenderMonitor _defenderMonitor = new();
+
 
     private readonly DispatcherTimer _chartTimer = new()
     {
@@ -49,12 +58,27 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        LoadHistory();
 
         EnvironmentPath.Text = _monitor.BaseDirectory;
 
         _monitor.DetectionOccurred += Monitor_DetectionOccurred;
         _monitor.MonitoringChanged += Monitor_MonitoringChanged;
         _monitor.WatcherError += Monitor_WatcherError;
+
+        _defenderMonitor.RansomwareCheckRequested += Defender_RansomwareCheckRequested;
+        _defenderMonitor.DefenderEventReceived += Defender_EventReceived;
+
+        try
+        {
+            _defenderMonitor.Start();
+        }
+        catch (Exception ex)
+        {
+            AddLog("Defender monitor error: " + ex.Message, Brushes.OrangeRed);
+        }
+
+        Closed += (_, _) => _defenderMonitor.Stop();
 
         _chartTimer.Tick += (_, _) => RefreshActivityChart();
         _chartTimer.Start();
@@ -174,6 +198,8 @@ public partial class MainWindow : Window
             if (_history.Count > 2000)
                 _history.RemoveAt(_history.Count - 1);
 
+            SaveHistory();
+
             AddLog(
                 $"[{e.Timestamp:HH:mm:ss}] {action,-8} {detail}",
                 eventColor);
@@ -202,6 +228,40 @@ public partial class MainWindow : Window
                 "Canary warning",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
+        });
+    }
+
+
+    private void Defender_RansomwareCheckRequested()
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            AddLog(
+                "DEFENDER: Additional ransomware checks requested.",
+                Brushes.Orange);
+        });
+    }
+
+    //  Defender event details
+    private void Defender_EventReceived(string details)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            AddLog(details, Brushes.Orange);
+
+            _history.Insert(0, new DetectionRecord
+            {
+                Timestamp = DateTime.Now,
+                Type = "Defender",
+                Path = details.Replace("\r", "").Replace("\n", " | ")
+            });
+
+            if (_history.Count > 2000)
+                _history.RemoveAt(_history.Count - 1);
+
+            SaveHistory();
+            RefreshHistory();
+            RefreshActivityChart();
         });
     }
 
@@ -528,9 +588,49 @@ public partial class MainWindow : Window
     private void ClearLog_Click(object sender, RoutedEventArgs e)
     {
         _history.Clear();
+        SaveHistory();
         DetectionLog.Items.Clear();
         RefreshHistory();
         RefreshActivityChart();
+    }
+
+
+    private void SaveHistory()
+    {
+        try
+        {
+            Directory.CreateDirectory(
+                Path.GetDirectoryName(HistoryFile)!);
+
+            File.WriteAllText(
+                HistoryFile,
+                JsonSerializer.Serialize(_history));
+        }
+        catch (Exception ex)
+        {
+            AddLog("Could not save history: " + ex.Message,
+                Brushes.OrangeRed);
+        }
+    }
+
+    private void LoadHistory()
+    {
+        try
+        {
+            if (!File.Exists(HistoryFile))
+                return;
+
+            var records = JsonSerializer.Deserialize<List<DetectionRecord>>(
+                File.ReadAllText(HistoryFile));
+
+            if (records != null)
+                _history.AddRange(records.Take(2000));
+        }
+        catch (Exception ex)
+        {
+            AddLog("Could not load history: " + ex.Message,
+                Brushes.OrangeRed);
+        }
     }
 
     // CHART RANGE BUTTONS
