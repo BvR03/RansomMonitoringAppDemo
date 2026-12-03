@@ -297,6 +297,10 @@
                             Content="File Scanner"
                             Style="{StaticResource NavButtonStyle}"
                             Click="ScannerNav_Click"/>
+                    <Button x:Name="NetworkNav"
+                            Content="Network alerts"
+                            Style="{StaticResource NavButtonStyle}"
+                            Click="NetworkNav_Click"/>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -751,6 +755,96 @@
                                  Grid.Row="1"
                                  FontFamily="Consolas"
                                  FontSize="12"/>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- NETWORK ALERTS (Suricata via syslog) -->
+            <Grid x:Name="NetworkPage"
+                  Grid.Row="1"
+                  Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- COUNTERS -->
+                <UniformGrid Grid.Row="0" Columns="4" Margin="0,0,0,20">
+                    <Border Background="#1F1F23" CornerRadius="10"
+                            Padding="18" Margin="0,0,10,0">
+                        <StackPanel>
+                            <TextBlock Text="TOTAL ALERTS"
+                                       Foreground="#A1A1AA" FontSize="11"
+                                       FontWeight="Bold"/>
+                            <TextBlock x:Name="NetTotalCount" Text="0"
+                                       FontSize="30" FontWeight="Bold"
+                                       Foreground="#FB923C" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="#1F1F23" CornerRadius="10"
+                            Padding="18" Margin="0,0,10,0">
+                        <StackPanel>
+                            <TextBlock Text="HIGH SEVERITY"
+                                       Foreground="#A1A1AA" FontSize="11"
+                                       FontWeight="Bold"/>
+                            <TextBlock x:Name="NetHighCount" Text="0"
+                                       FontSize="30" FontWeight="Bold"
+                                       Foreground="#F87171" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="#1F1F23" CornerRadius="10"
+                            Padding="18" Margin="0,0,10,0">
+                        <StackPanel>
+                            <TextBlock Text="OUTBOUND / INTERNAL"
+                                       Foreground="#A1A1AA" FontSize="11"
+                                       FontWeight="Bold"/>
+                            <TextBlock x:Name="NetInsideCount" Text="0"
+                                       FontSize="30" FontWeight="Bold"
+                                       Foreground="#FDBA74" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="#1F1F23" CornerRadius="10"
+                            Padding="18">
+                        <StackPanel>
+                            <TextBlock Text="LISTENER"
+                                       Foreground="#A1A1AA" FontSize="11"
+                                       FontWeight="Bold"/>
+                            <TextBlock x:Name="NetListenerStatus"
+                                       Text="● OFFLINE"
+                                       FontSize="18" FontWeight="Bold"
+                                       Foreground="#A1A1AA" Margin="0,10,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <!-- ALERT LIST -->
+                <Border Grid.Row="1" Background="#1F1F23"
+                        CornerRadius="10" Padding="18">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="LIVE NETWORK ALERTS"
+                                           FontSize="15" FontWeight="Bold"/>
+                                <TextBlock Text="Suricata on pfSense, via syslog UDP 514"
+                                           Foreground="#A1A1AA" FontSize="11"
+                                           Margin="0,4,0,0"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="Clear"
+                                    Background="#29201A" Foreground="#FDBA74"
+                                    Click="ClearNetwork_Click"/>
+                        </Grid>
+
+                        <ListBox x:Name="NetworkList" Grid.Row="1"
+                                 FontFamily="Consolas" FontSize="12"/>
                     </Grid>
                 </Border>
             </Grid>

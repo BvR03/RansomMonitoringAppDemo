@@ -29,6 +29,12 @@ public partial class MainWindow : Window
 
     private readonly DefenderMonitor _defenderMonitor = new();
 
+    // Network alert listener (Suricata syslog from pfSense)
+    private readonly SuricataAlertListener _network = new(514);
+    private int _netTotal;
+    private int _netHigh;
+    private int _netInside;
+
 
     private readonly DispatcherTimer _chartTimer = new()
     {
@@ -122,6 +128,20 @@ public partial class MainWindow : Window
             ShowError(ex);
         }
 
+        _network.AlertReceived += Network_AlertReceived;
+        _network.ListenerError += Network_ListenerError;
+        try
+        {
+            _network.Start();
+            NetListenerStatus.Text = "● LISTENING :514";
+            NetListenerStatus.Foreground = AccentBrush;
+        }
+        catch (Exception ex)
+        {
+            NetListenerStatus.Text = "● ERROR";
+            AddLog("Network listener failed: " + ex.Message, Brushes.OrangeRed);
+        }
+
         RefreshDashboard();
         RefreshHistory();
         RefreshActivityChart();
@@ -145,6 +165,9 @@ public partial class MainWindow : Window
     private void ScannerNav_Click(object sender, RoutedEventArgs e)
     => NavigateTo("Scanner");
 
+    private void NetworkNav_Click(object sender, RoutedEventArgs e)
+        => NavigateTo("Network");
+
     private void NavigateTo(string page)
     {
         DashboardPage.Visibility = page == "Dashboard"
@@ -157,6 +180,8 @@ public partial class MainWindow : Window
             ? Visibility.Visible : Visibility.Collapsed;
         ScannerPage.Visibility = page == "Scanner"
             ? Visibility.Visible : Visibility.Collapsed;
+        NetworkPage.Visibility = page == "Network"
+            ? Visibility.Visible : Visibility.Collapsed;
 
         PageTitle.Text = page switch
         {
@@ -164,6 +189,7 @@ public partial class MainWindow : Window
             "Folders" => "Protected Folders",
             "History" => "Detection History",
             "Scanner" => "File Scanner",
+            "Network" => "Network Alerts",
             _ => "Security Dashboard"
         };
 
@@ -173,6 +199,7 @@ public partial class MainWindow : Window
             "Folders" => "Manage your monitored directories",
             "History" => "Search and review detected file changes",
             "Scanner" => "Scan your files",
+            "Network" => "Live intrusion alerts from Suricata",
             _ => "Real-time file integrity monitoring"
         };
 
@@ -181,6 +208,7 @@ public partial class MainWindow : Window
         SetNavStyle(FoldersNav, page == "Folders");
         SetNavStyle(HistoryNav, page == "History");
         SetNavStyle(ScannerNav, page == "Scanner");
+        SetNavStyle(NetworkNav, page == "Network");
 
         if (page == "History")
             RefreshActivityChart();
@@ -860,6 +888,59 @@ public partial class MainWindow : Window
     {
         ScannerLogList.Items.Clear();
     }
+    // NETWORK ALERTS
+
+    private void Network_AlertReceived(object? sender, NetworkAlertEventArgs e)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            _netTotal++;
+            if (e.Severity == 1) _netHigh++;
+            if (e.Direction is "Outbound" or "Internal") _netInside++;
+
+            NetTotalCount.Text = _netTotal.ToString();
+            NetHighCount.Text = _netHigh.ToString();
+            NetInsideCount.Text = _netInside.ToString();
+
+            Brush color = e.Severity switch
+            {
+                1 => Brushes.IndianRed,
+                2 => AccentBrush,
+                _ => InfoBrush
+            };
+
+            string line =
+                $"[{e.Timestamp:HH:mm:ss}] " +
+                $"{e.Direction,-8} " +
+                $"{e.SourceIp,-15} -> {e.DestIp,-15} " +
+                $"{e.Protocol,-5} {e.Signature}";
+
+            NetworkList.Items.Insert(0, new ListBoxItem
+            {
+                Content = line,
+                Foreground = color
+            });
+
+            if (NetworkList.Items.Count > 500)
+                NetworkList.Items.RemoveAt(NetworkList.Items.Count - 1);
+        });
+    }
+
+    private void Network_ListenerError(object? sender, string message)
+    {
+        Dispatcher.BeginInvoke(() =>
+            AddLog("Network listener: " + message, Brushes.OrangeRed));
+    }
+
+    private void ClearNetwork_Click(object sender, RoutedEventArgs e)
+    {
+        NetworkList.Items.Clear();
+        _netTotal = _netHigh = _netInside = 0;
+        NetTotalCount.Text = "0";
+        NetHighCount.Text = "0";
+        NetInsideCount.Text = "0";
+    }
+
     private static void ShowError(Exception ex)
     {
         MessageBox.Show(
@@ -1063,6 +1144,10 @@ public partial class MainWindow : Window
         _monitor.DetectionOccurred -= Monitor_DetectionOccurred;
         _monitor.MonitoringChanged -= Monitor_MonitoringChanged;
         _monitor.WatcherError -= Monitor_WatcherError;
+
+        _network.AlertReceived -= Network_AlertReceived;
+        _network.ListenerError -= Network_ListenerError;
+        _network.Dispose();
 
         _monitor.Dispose();
         _behaviorScanner.Dispose();
