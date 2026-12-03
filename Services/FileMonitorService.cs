@@ -42,6 +42,9 @@ public sealed class FileMonitorService : IDisposable
     public int ProtectedFolderCount { get { lock (_sync) return _monitoredFolders.Count; } }
     public IReadOnlyList<string> MonitoredFiles { get { lock (_sync) return _monitoredFiles.Select(GetRelativePath).ToArray(); } }
     public IReadOnlyList<string> MonitoredFolders { get { lock (_sync) return _monitoredFolders.Select(GetRelativePath).ToArray(); } }
+    private readonly AlertLogger _alertLogger = new();
+
+    public IReadOnlyList<AlertEntry> LoadAlertHistory() => _alertLogger.ReadAll();
 
     public FileMonitorService(string? baseDirectory = null)
     {
@@ -53,6 +56,7 @@ public sealed class FileMonitorService : IDisposable
     public void Start()
     {
         ThrowIfDisposed();
+        //_alertLogger.ReadAll(); // Read all existing logs
         if (_watcher is not null) { _watcher.EnableRaisingEvents = true; MonitoringChanged?.Invoke(this, EventArgs.Empty); return; }
         var watcher = new FileSystemWatcher(_baseDirectory)
         {
@@ -203,6 +207,16 @@ public sealed class FileMonitorService : IDisposable
             if (_lastDetection.TryGetValue(path, out var previous) && (now - previous).TotalMilliseconds < 500) return;
             _lastDetection[path] = now;
         }
+
+        var relativePath = GetRelativePath(path);
+
+        try
+        {
+            
+            _alertLogger.Append(new AlertEntry(now, relativePath, type.ToString(), oldRelativePath));
+        }
+        catch (IOException) { }
+
         DetectionOccurred?.Invoke(this, new DetectionEventArgs(GetRelativePath(path), type, DateTime.Now, oldRelativePath));
     }
 

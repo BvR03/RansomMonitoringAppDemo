@@ -91,6 +91,9 @@ public partial class MainWindow : Window
         _chartTimer.Tick += (_, _) => RefreshActivityChart();
         _chartTimer.Start();
 
+        // Load detection history from localappdata log
+        LoadHistoryFromLog();
+
         _behaviorScanner.LogMessage += msg =>
             Dispatcher.BeginInvoke(() => AddLog(msg, InfoBrush));
 
@@ -949,6 +952,50 @@ public partial class MainWindow : Window
             MessageBoxButton.OK,
             MessageBoxImage.Error);
     }
+
+    private void LoadHistoryFromLog()
+    {
+        try
+        {
+            // ReadAll() returns oldest first. Inserting each item at index 0 leaves the
+            // newest on top, matching how live detections are inserted.
+            foreach (var entry in _monitor.LoadAlertHistory().TakeLast(2000))
+            {
+                string action = entry.ChangeType.ToUpperInvariant();
+                string detail = entry.OldRelativePath is null
+                    ? entry.RelativePath
+                    : $"{entry.OldRelativePath} → {entry.RelativePath}";
+                DateTime local = entry.TimestampUtc.ToLocalTime();
+
+                _history.Insert(0, new DetectionRecord
+                {
+                    Timestamp = local,
+                    Type = action,
+                    Path = detail
+                });
+
+                AddLog($"[{local:HH:mm:ss}] {action,-8} {detail}",
+                       GetEventBrush(entry.ChangeType));
+            }
+
+            //_detectionCount = _history.Count;
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+        }
+    }
+
+    private static Brush GetEventBrush(string changeType) =>
+        Enum.TryParse<WatcherChangeTypes>(changeType, out var type)
+            ? type switch
+            {
+                WatcherChangeTypes.Deleted => Brushes.IndianRed,
+                WatcherChangeTypes.Renamed => Brushes.Gold,
+                WatcherChangeTypes.Created => InfoBrush,
+                _ => AccentBrush
+            }
+            : AccentBrush;
 
     // BROWSE OR TYPE DIALOG
 
