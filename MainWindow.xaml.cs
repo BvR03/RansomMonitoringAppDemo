@@ -18,6 +18,8 @@ namespace CanaryDetection;
 public partial class MainWindow : Window
 {
     private readonly FileMonitorService _monitor = new();
+
+    private readonly RansomBehaviorScanner _behaviorScanner = new(enableNetworkIsolation: false);
     private readonly List<DetectionRecord> _history = new();
 
     private static readonly string HistoryFile = Path.Combine(
@@ -83,9 +85,34 @@ public partial class MainWindow : Window
         _chartTimer.Tick += (_, _) => RefreshActivityChart();
         _chartTimer.Start();
 
+        _behaviorScanner.LogMessage += msg =>
+            Dispatcher.BeginInvoke(() => AddLog(msg, InfoBrush));
+
+        _behaviorScanner.CriticalAlert += alert =>
+            Dispatcher.BeginInvoke(() =>
+            {
+                AddLog($"ALERT: {alert}", Brushes.IndianRed);
+                MessageBox.Show(
+                    alert,
+                    "Ransomware Behavior Alert",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            });
+
+        _behaviorScanner.Start();
+
         try
         {
             _monitor.Start();
+            BehaviorScannerPathText.Text =
+            $"Watched path: {Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)}";
+
+            _behaviorScanner.LogMessage += msg =>
+                Dispatcher.BeginInvoke(() =>
+                {
+                    AddLog(msg, InfoBrush);
+                    AddScannerLog(msg, InfoBrush);
+                });
             AddLog(
                 "Monitoring started. Add a file or folder to protect it.",
                 InfoBrush);
@@ -115,6 +142,9 @@ public partial class MainWindow : Window
     private void HistoryNav_Click(object sender, RoutedEventArgs e)
         => NavigateTo("History");
 
+    private void ScannerNav_Click(object sender, RoutedEventArgs e)
+    => NavigateTo("Scanner");
+
     private void NavigateTo(string page)
     {
         DashboardPage.Visibility = page == "Dashboard"
@@ -125,12 +155,15 @@ public partial class MainWindow : Window
             ? Visibility.Visible : Visibility.Collapsed;
         HistoryPage.Visibility = page == "History"
             ? Visibility.Visible : Visibility.Collapsed;
+        ScannerPage.Visibility = page == "Scanner"
+            ? Visibility.Visible : Visibility.Collapsed;
 
         PageTitle.Text = page switch
         {
             "Files" => "Protected Files",
             "Folders" => "Protected Folders",
             "History" => "Detection History",
+            "Scanner" => "File Scanner",
             _ => "Security Dashboard"
         };
 
@@ -139,6 +172,7 @@ public partial class MainWindow : Window
             "Files" => "Manage your monitored files",
             "Folders" => "Manage your monitored directories",
             "History" => "Search and review detected file changes",
+            "Scanner" => "Scan your files",
             _ => "Real-time file integrity monitoring"
         };
 
@@ -146,6 +180,7 @@ public partial class MainWindow : Window
         SetNavStyle(FilesNav, page == "Files");
         SetNavStyle(FoldersNav, page == "Folders");
         SetNavStyle(HistoryNav, page == "History");
+        SetNavStyle(ScannerNav, page == "Scanner");
 
         if (page == "History")
             RefreshActivityChart();
@@ -787,7 +822,44 @@ public partial class MainWindow : Window
         if (DetectionLog.Items.Count > 500)
             DetectionLog.Items.RemoveAt(DetectionLog.Items.Count - 1);
     }
+    private void AddScannerLog(string message, Brush color)
+    {
+        if (ScannerLogList is null)
+            return;
 
+        string stamped = $"[{DateTime.Now:HH:mm:ss}] {message}";
+        ScannerLogList.Items.Insert(0, new ListBoxItem
+        {
+            Content = stamped,
+            Foreground = color
+        });
+
+        if (ScannerLogList.Items.Count > 500)
+            ScannerLogList.Items.RemoveAt(ScannerLogList.Items.Count - 1);
+    }
+
+    private void ToggleBehaviorScanner_Click(object sender, RoutedEventArgs e)
+    {
+        if (_behaviorScanner.IsRunning)
+        {
+            _behaviorScanner.Stop();
+            BehaviorScannerStatusText.Text = "Behavior Scanner: STOPPED";
+            ToggleBehaviorScannerButton.Content = "Start behavior scanner";
+            AddScannerLog("Behavior scanner stopped by user.", Brushes.DarkOrange);
+        }
+        else
+        {
+            _behaviorScanner.Start();
+            BehaviorScannerStatusText.Text = "Behavior Scanner: RUNNING";
+            ToggleBehaviorScannerButton.Content = "Stop behavior scanner";
+            AddScannerLog("Behavior scanner started by user.", AccentBrush);
+        }
+    }
+
+    private void ClearBehaviorScannerLog_Click(object sender, RoutedEventArgs e)
+    {
+        ScannerLogList.Items.Clear();
+    }
     private static void ShowError(Exception ex)
     {
         MessageBox.Show(
@@ -993,5 +1065,6 @@ public partial class MainWindow : Window
         _monitor.WatcherError -= Monitor_WatcherError;
 
         _monitor.Dispose();
+        _behaviorScanner.Dispose();
     }
 }
